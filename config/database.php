@@ -32,6 +32,23 @@ return [
 
     'connections' => [
 
+        /*
+         * El progreso del estudiante vive aqui y no en PostgreSQL: son muchas
+         * escrituras, sin relaciones que mantener, y la forma del documento va
+         * a cambiar conforme se agregue informacion de avance.
+         */
+        'mongodb' => [
+            'driver' => 'mongodb',
+            'host' => env('MONGO_HOST', '127.0.0.1'),
+            'port' => env('MONGO_PORT', 27017),
+            'database' => env('MONGO_DATABASE', 'laravel'),
+            'username' => env('MONGO_USERNAME'),
+            'password' => env('MONGO_PASSWORD'),
+            'options' => [
+                'authSource' => env('MONGO_AUTH_SOURCE', env('MONGO_DATABASE', 'laravel')),
+            ],
+        ],
+
         'sqlite' => [
             'driver' => 'sqlite',
             'url' => env('DB_URL'),
