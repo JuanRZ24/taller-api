@@ -10,11 +10,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use App\Http\Resources\CourseCatalogResource;
+use App\Http\Resources\EnrolledStudentResource;
+use App\Services\Progress\ProgressService;
 
 class EnrollmentController extends Controller
 {
     public function __construct(
         private readonly EnrollmentService $enrollmentService,
+        private readonly ProgressService $progressService,
     ) {}
 
     /**
@@ -73,6 +76,50 @@ class EnrollmentController extends Controller
                 'last_page' => $courses->lastPage(),
                 'per_page' => $courses->perPage(),
                 'total' => $courses->total(),
+            ],
+        ]);
+    }
+
+    /**
+     * Inscritos de un curso con su avance
+     *
+     * Para que el instructor sepa quien entro a su curso y que tanto lleva
+     * visto. Solo el dueno del curso.
+     */
+    public function byCourse(Course $course): JsonResponse
+    {
+        Gate::authorize('viewEnrollments', $course);
+
+        $inscripciones = $this->enrollmentService->paginateByCourse($course);
+        $avances = $this->progressService->forCourseByUser($course);
+
+        $estudiantes = collect($inscripciones->items())->map(
+            function ($inscripcion) use ($avances) {
+                $avance = $avances[$inscripcion->user_id] ?? null;
+
+                return new EnrolledStudentResource(
+                    $inscripcion,
+                    $avance?->totalCompletados() ?? 0,
+                    $avance?->last_content_id,
+                );
+            },
+        );
+
+        return response()->json([
+            'course' => [
+                'id' => $course->id,
+                'title' => $course->title,
+                'total_contents' => $course->modules()
+                    ->withCount('contents')
+                    ->get()
+                    ->sum('contents_count'),
+            ],
+            'students' => $estudiantes,
+            'pagination' => [
+                'current_page' => $inscripciones->currentPage(),
+                'last_page' => $inscripciones->lastPage(),
+                'per_page' => $inscripciones->perPage(),
+                'total' => $inscripciones->total(),
             ],
         ]);
     }

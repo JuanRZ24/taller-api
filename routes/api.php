@@ -68,6 +68,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/modules/{module}', [ModuleController::class, 'update']);
     Route::delete('/modules/{module}', [ModuleController::class, 'destroy']);
 
+    Route::get('/courses/{course}/enrollments', [EnrollmentController::class, 'byCourse']);
+
     // Progreso del estudiante
     Route::get('/courses/{course}/progress', [ProgressController::class, 'show']);
     Route::post('/contents/{content}/completion', [ProgressController::class, 'complete']);

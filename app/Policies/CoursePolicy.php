@@ -67,6 +67,23 @@ class CoursePolicy
             && $course->status === CourseStatus::Pending;
     }
 
+        /**
+
+         * Solo el dueno del curso ve quien se inscribio y como va. Un
+
+         * administrador no: el avance de los estudiantes es del instructor.
+
+         */
+
+        public function viewEnrollments(User $user, Course $course): bool
+
+        {
+
+            return $this->esDueno($user, $course);
+
+        }
+
+
         public function viewPending(User $user): bool
     {
         return $user->role === UserRole::Admin;

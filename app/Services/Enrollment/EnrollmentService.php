@@ -34,6 +34,17 @@ class EnrollmentService
             ->exists();
     }
 
+    /**
+     * Los estudiantes inscritos a un curso, del mas reciente al mas antiguo.
+     */
+    public function paginateByCourse(Course $course, int $perPage = 20): LengthAwarePaginator
+    {
+        return $course->enrollments()
+            ->with('user')
+            ->latest('enrolled_at')
+            ->paginate($perPage);
+    }
+
     public function paginateByStudent(User $user, int $perPage = 12): LengthAwarePaginator
     {
         return $user->enrolledCourses()
