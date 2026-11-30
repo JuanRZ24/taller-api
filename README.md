@@ -67,6 +67,7 @@ queremos cuentas con contraseña conocida en el servidor.
 | Documentación interactiva | http://localhost:8000/docs/api |
 | Mailpit (correos) | http://localhost:8025 |
 | PostgreSQL | localhost:5432 |
+| MongoDB | localhost:27017 |
 
 ## Comandos útiles
 
@@ -80,6 +81,47 @@ docker compose restart                             # reiniciar todo
 > Después de instalar un paquete con Composer, o de crear una clase o una ruta
 > nueva, reinicia el contenedor `app`. El opcache de PHP-FPM está configurado
 > para no revalidar archivos, así que sigue sirviendo la versión anterior.
+
+## Pruebas
+
+Las pruebas corren sobre una base aparte, `taller_testing`, que se recrea en
+cada ejecución. **La base de desarrollo no se toca.**
+
+La primera vez hay que crearla y preparar su archivo de entorno:
+
+```bash
+docker compose exec db createdb -U laravel taller_testing
+cp .env .env.testing
+```
+
+Y en `.env.testing` cambia dos líneas:
+
+```
+APP_ENV=testing
+DB_DATABASE=taller_testing
+```
+
+Después, para correrlas:
+
+```bash
+docker compose exec app php artisan test                  # todas
+docker compose exec app php artisan test --filter=AuthTest  # una clase
+```
+
+> **Córrelas siempre dentro del contenedor.** Las dependencias viven en un
+> volumen de Docker, no en el disco, así que un `phpunit` lanzado desde la
+> máquina anfitriona no las encuentra y falla con errores de clases faltantes.
+
+### Por qué `phpunit.xml` usa `<server>` y no `<env>`
+
+El `docker-compose.yml` inyecta `DB_DATABASE` como variable de entorno real del
+contenedor. Laravel lee `$_SERVER` antes que `$_ENV`, y los elementos `<env>` de
+PHPUnit solo escriben en `$_ENV`, así que la variable del contenedor ganaba y
+las pruebas corrían sobre la base de desarrollo, borrándola.
+
+Los elementos `<server force="true">` sí escriben donde Laravel lee. Si alguna
+vez ves que tu base de desarrollo se vacía al correr las pruebas, eso es lo
+primero que hay que revisar.
 
 ## Conectarse desde un dispositivo móvil
 
