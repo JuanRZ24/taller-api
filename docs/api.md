@@ -72,6 +72,7 @@ Solo un administrador cambia el estado, con los endpoints de
 | `POST` | [`/courses/{course}/enrollment`](#post-coursescourseenrollment) | Token | Inscribe al usuario en un curso publicado |
 | `DELETE` | [`/courses/{course}/enrollment`](#delete-coursescourseenrollment) | Token | Da de baja la inscripción |
 | `GET` | [`/enrollments`](#get-enrollments) | Token | Cursos en los que está inscrito el usuario |
+| `GET` | [`/courses/{course}/enrollments`](#get-coursescourseenrollments) | Token · Dueño | Inscritos de un curso con su avance |
 | `GET` | [`/courses/{course}/progress`](#get-coursescourseprogress) | Token · Acceso | Mi avance en un curso |
 | `POST` | [`/contents/{content}/completion`](#post-contentscontentcompletion) | Token · Acceso | Marca un contenido como visto |
 | `DELETE` | [`/contents/{content}/completion`](#delete-contentscontentcompletion) | Token · Acceso | Desmarca un contenido |
@@ -1831,6 +1832,88 @@ Si no hay inscripciones, `courses` viene vacío y `total` en `0`.
 
 ```bash
 curl http://localhost:8000/api/v1/enrollments \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer <token>"
+```
+
+---
+
+### GET `/courses/{course}/enrollments`
+
+Lista los estudiantes inscritos a un curso con su avance.
+**Requiere token.** Solo el dueño del curso.
+
+Ordenados del que se inscribió más recientemente al más antiguo.
+
+**Ni el administrador ni los propios estudiantes pueden usarlo.** El avance de
+quien toma un curso es información del instructor que lo imparte, no de
+moderación ni del resto de los inscritos.
+
+**Autenticación**
+
+```
+Authorization: Bearer <token>
+```
+
+**Respuesta 200 OK**
+
+```json
+{
+  "course": {
+    "id": 2,
+    "title": "APIs REST con PHP moderno",
+    "total_contents": 5
+  },
+  "students": [
+    {
+      "id": 7,
+      "name": "Mateo Cardenas",
+      "enrolled_at": "2026-11-12T23:01:05.000000Z",
+      "completed_count": 2,
+      "last_content_id": 12
+    },
+    {
+      "id": 6,
+      "name": "Sofia Beltran",
+      "enrolled_at": "2026-11-15T23:01:05.000000Z",
+      "completed_count": 0,
+      "last_content_id": null
+    }
+  ],
+  "pagination": {
+    "current_page": 1,
+    "last_page": 1,
+    "per_page": 20,
+    "total": 3
+  }
+}
+```
+
+**El porcentaje lo calcula el cliente** dividiendo `completed_count` entre
+`course.total_contents`. Ese total viene una sola vez, no repetido en cada
+estudiante.
+
+| Campo | Notas |
+|---|---|
+| `id` | Id del usuario, no de la inscripción |
+| `name` | **No se incluye el correo.** El instructor ve quién se inscribió y cómo va, no cómo contactarlo fuera de la plataforma |
+| `completed_count` | Lecciones marcadas como vistas. `0` si nunca abrió nada |
+| `last_content_id` | Dónde se quedó. `null` si no ha empezado |
+
+Si nadie se ha inscrito, `students` viene vacío y `total` en `0`.
+
+**Casos de error**
+
+| Situación | Código |
+|---|---|
+| Sin token o token revocado | 401 |
+| No eres el dueño del curso | 403 |
+| El curso no existe | 404 |
+
+**Ejemplo con curl**
+
+```bash
+curl http://localhost:8000/api/v1/courses/2/enrollments \
   -H "Accept: application/json" \
   -H "Authorization: Bearer <token>"
 ```
