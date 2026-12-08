@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Content\ContentController;
 use App\Http\Controllers\Api\V1\Course\CourseController;
 use App\Http\Controllers\Api\V1\Instructor\InstructorController;
 use App\Http\Controllers\Api\V1\Module\ModuleController;
+use App\Http\Controllers\Api\V1\Progress\ProgressController;
 use App\Http\Controllers\Api\V1\User\UserController;
 use App\Http\Controllers\Api\V1\Enrollment\EnrollmentController;
 
@@ -66,6 +67,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/courses/{course}/modules/order', [ModuleController::class, 'reorder']);
     Route::patch('/modules/{module}', [ModuleController::class, 'update']);
     Route::delete('/modules/{module}', [ModuleController::class, 'destroy']);
+
+    Route::get('/courses/{course}/enrollments', [EnrollmentController::class, 'byCourse']);
+
+    // Progreso del estudiante
+    Route::get('/courses/{course}/progress', [ProgressController::class, 'show']);
+    Route::post('/contents/{content}/completion', [ProgressController::class, 'complete']);
+    Route::delete('/contents/{content}/completion', [ProgressController::class, 'uncomplete']);
 
     // Contenidos
     Route::post('/modules/{module}/contents', [ContentController::class, 'store']);

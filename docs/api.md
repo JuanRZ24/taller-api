@@ -72,6 +72,10 @@ Solo un administrador cambia el estado, con los endpoints de
 | `POST` | [`/courses/{course}/enrollment`](#post-coursescourseenrollment) | Token | Inscribe al usuario en un curso publicado |
 | `DELETE` | [`/courses/{course}/enrollment`](#delete-coursescourseenrollment) | Token | Da de baja la inscripción |
 | `GET` | [`/enrollments`](#get-enrollments) | Token | Cursos en los que está inscrito el usuario |
+| `GET` | [`/courses/{course}/enrollments`](#get-coursescourseenrollments) | Token · Dueño | Inscritos de un curso con su avance |
+| `GET` | [`/courses/{course}/progress`](#get-coursescourseprogress) | Token · Acceso | Mi avance en un curso |
+| `POST` | [`/contents/{content}/completion`](#post-contentscontentcompletion) | Token · Acceso | Marca un contenido como visto |
+| `DELETE` | [`/contents/{content}/completion`](#delete-contentscontentcompletion) | Token · Acceso | Desmarca un contenido |
 | `POST` | [`/courses/{course}/modules`](#post-coursescoursemodules) | Token · Dueño | Agrega un módulo al final del curso |
 | `PATCH` | [`/modules/{module}`](#patch-modulesmodule) | Token · Dueño | Renombra un módulo |
 | `DELETE` | [`/modules/{module}`](#delete-modulesmodule) | Token · Dueño | Elimina un módulo y sus contenidos |
@@ -1828,6 +1832,251 @@ Si no hay inscripciones, `courses` viene vacío y `total` en `0`.
 
 ```bash
 curl http://localhost:8000/api/v1/enrollments \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer <token>"
+```
+
+---
+
+### GET `/courses/{course}/enrollments`
+
+Lista los estudiantes inscritos a un curso con su avance.
+**Requiere token.** Solo el dueño del curso.
+
+Ordenados del que se inscribió más recientemente al más antiguo.
+
+**Ni el administrador ni los propios estudiantes pueden usarlo.** El avance de
+quien toma un curso es información del instructor que lo imparte, no de
+moderación ni del resto de los inscritos.
+
+**Autenticación**
+
+```
+Authorization: Bearer <token>
+```
+
+**Respuesta 200 OK**
+
+```json
+{
+  "course": {
+    "id": 2,
+    "title": "APIs REST con PHP moderno",
+    "total_contents": 5
+  },
+  "students": [
+    {
+      "id": 7,
+      "name": "Mateo Cardenas",
+      "enrolled_at": "2026-11-12T23:01:05.000000Z",
+      "completed_count": 2,
+      "last_content_id": 12
+    },
+    {
+      "id": 6,
+      "name": "Sofia Beltran",
+      "enrolled_at": "2026-11-15T23:01:05.000000Z",
+      "completed_count": 0,
+      "last_content_id": null
+    }
+  ],
+  "pagination": {
+    "current_page": 1,
+    "last_page": 1,
+    "per_page": 20,
+    "total": 3
+  }
+}
+```
+
+**El porcentaje lo calcula el cliente** dividiendo `completed_count` entre
+`course.total_contents`. Ese total viene una sola vez, no repetido en cada
+estudiante.
+
+| Campo | Notas |
+|---|---|
+| `id` | Id del usuario, no de la inscripción |
+| `name` | **No se incluye el correo.** El instructor ve quién se inscribió y cómo va, no cómo contactarlo fuera de la plataforma |
+| `completed_count` | Lecciones marcadas como vistas. `0` si nunca abrió nada |
+| `last_content_id` | Dónde se quedó. `null` si no ha empezado |
+
+Si nadie se ha inscrito, `students` viene vacío y `total` en `0`.
+
+**Casos de error**
+
+| Situación | Código |
+|---|---|
+| Sin token o token revocado | 401 |
+| No eres el dueño del curso | 403 |
+| El curso no existe | 404 |
+
+**Ejemplo con curl**
+
+```bash
+curl http://localhost:8000/api/v1/courses/2/enrollments \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer <token>"
+```
+
+---
+
+## Progreso
+
+El avance de un estudiante dentro de un curso: qué lecciones lleva vistas y
+cuál fue la última que abrió, para poder retomar donde se quedó.
+
+**Esto no vive en PostgreSQL, vive en MongoDB.** Es información que se escribe
+cada vez que alguien avanza una lección, no tiene relaciones que mantener, y su
+forma va a cambiar conforme se agregue más detalle del avance. Un documento por
+par estudiante-curso.
+
+**Quién puede usar estos endpoints:** quien tenga acceso al material del curso,
+es decir el dueño o quien esté inscrito. Los mismos que ven `body` y `url` en
+[`GET /courses/{course}`](#get-coursescourse). Cualquier otro recibe `403`.
+
+---
+
+### GET `/courses/{course}/progress`
+
+Devuelve el avance del usuario autenticado en ese curso.
+**Requiere token.**
+
+**Respuesta 200 OK**
+
+```json
+{
+  "progress": {
+    "course_id": 1,
+    "last_content_id": 3,
+    "completed_content_ids": [1, 2, 3],
+    "completed_count": 3,
+    "updated_at": "2026-11-30T18:28:44.932000Z"
+  }
+}
+```
+
+| Campo | Notas |
+|---|---|
+| `last_content_id` | El último contenido que se marcó. Es el "retomar donde me quedé" |
+| `completed_content_ids` | Ids de las lecciones vistas, sin orden garantizado |
+| `completed_count` | Cuántas lleva. Para la barra de avance, divídelo entre el total de contenidos del curso |
+| `updated_at` | `null` si todavía no ha marcado nada |
+
+**Si nunca ha marcado nada**, responde `200` con el avance en ceros, no `404`:
+
+```json
+{
+  "progress": {
+    "course_id": 1,
+    "last_content_id": null,
+    "completed_content_ids": [],
+    "completed_count": 0,
+    "updated_at": null
+  }
+}
+```
+
+Así el cliente no tiene que distinguir entre "no hay progreso" y "error".
+
+**Casos de error**
+
+| Situación | Código |
+|---|---|
+| Sin token o token revocado | 401 |
+| No eres el dueño ni estás inscrito | 403 |
+| El curso no existe | 404 |
+
+**Ejemplo con curl**
+
+```bash
+curl http://localhost:8000/api/v1/courses/1/progress \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer <token>"
+```
+
+---
+
+### POST `/contents/{content}/completion`
+
+Marca un contenido como visto. **Requiere token.**
+
+No lleva cuerpo. El curso se deduce del contenido, así que no hay que mandarlo.
+
+**Es idempotente.** Marcar dos veces el mismo contenido no lo duplica en la
+lista; lo único que cambia es `last_content_id`, que siempre apunta al último
+que tocaste.
+
+**Respuesta 200 OK**
+
+```json
+{
+  "progress": {
+    "course_id": 1,
+    "last_content_id": 3,
+    "completed_content_ids": [1, 2, 3],
+    "completed_count": 3,
+    "updated_at": "2026-11-30T18:28:44.932000Z"
+  }
+}
+```
+
+Devuelve el progreso completo ya actualizado, para que el cliente repinte la
+barra de avance sin volver a consultar.
+
+**Casos de error**
+
+| Situación | Código |
+|---|---|
+| Sin token o token revocado | 401 |
+| No eres el dueño ni estás inscrito | 403 |
+| El contenido no existe | 404 |
+
+**Ejemplo con curl**
+
+```bash
+curl -X POST http://localhost:8000/api/v1/contents/3/completion \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer <token>"
+```
+
+---
+
+### DELETE `/contents/{content}/completion`
+
+Quita un contenido de los completados, por si se marcó por error.
+**Requiere token.**
+
+Devuelve el progreso actualizado, igual que el `POST`. Desmarcar **no** mueve
+`last_content_id`: sigue apuntando a donde estabas.
+
+Si el contenido no estaba marcado, responde igual sin cambiar nada.
+
+**Respuesta 200 OK**
+
+```json
+{
+  "progress": {
+    "course_id": 1,
+    "last_content_id": 3,
+    "completed_content_ids": [1, 3],
+    "completed_count": 2,
+    "updated_at": "2026-11-30T18:29:10.118000Z"
+  }
+}
+```
+
+**Casos de error**
+
+| Situación | Código |
+|---|---|
+| Sin token o token revocado | 401 |
+| No eres el dueño ni estás inscrito | 403 |
+| El contenido no existe | 404 |
+
+**Ejemplo con curl**
+
+```bash
+curl -X DELETE http://localhost:8000/api/v1/contents/2/completion \
   -H "Accept: application/json" \
   -H "Authorization: Bearer <token>"
 ```
