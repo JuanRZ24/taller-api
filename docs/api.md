@@ -83,6 +83,8 @@ Solo un administrador cambia el estado, con los endpoints de
 | `POST` | [`/modules/{module}/contents`](#post-modulesmodulecontents) | Token · Dueño | Agrega un contenido al módulo |
 | `PATCH` | [`/contents/{content}`](#patch-contentscontent) | Token · Dueño | Modifica un contenido |
 | `DELETE` | [`/contents/{content}`](#delete-contentscontent) | Token · Dueño | Elimina un contenido |
+| `POST` | [`/contents/{content}/video`](#post-contentscontentvideo) | Token · Dueño | Sube el archivo de video de un contenido |
+| `GET` | [`/contents/{content}/video`](#get-contentscontentvideo) | Token · Acceso | Entrega el archivo de video |
 | `PATCH` | [`/modules/{module}/contents/order`](#patch-modulesmodulecontentsorder) | Token · Dueño | Reordena los contenidos del módulo |
 
 ---
@@ -2109,11 +2111,17 @@ aparte para listarlos.
 |---|---|---|
 | `text` | `body` | Sí |
 | `link` | `url` | Sí |
-| `video` | `url` (enlace de YouTube o Vimeo) | Sí |
+| `video` | `url`, **o** un archivo subido | Sí |
 | `file` | archivo subido | **No, en un sprint posterior** |
 
+**Un video puede venir de dos lados.** O pones un enlace de YouTube o Vimeo en
+`url`, o subes el archivo con
+[`POST /contents/{content}/video`](#post-contentscontentvideo). Son
+excluyentes: al subir el archivo se limpia la `url`.
+
 El tipo `file` existe en el modelo y en la base de datos, pero **los endpoints
-lo rechazan** mientras no exista la subida de archivos. Enviarlo devuelve 422.
+lo rechazan** mientras no exista la subida de documentos. Enviarlo devuelve
+422. Queda reservado para PDFs y diapositivas; el video tiene su propio tipo.
 
 El campo que no corresponde al tipo **está prohibido**, no solo es opcional:
 enviar `body` junto con `type: video` devuelve 422. Y al cambiar el tipo de un
@@ -2442,6 +2450,139 @@ hasta el próximo reordenamiento.
 curl -X DELETE http://localhost:8000/api/v1/contents/2 \
   -H "Accept: application/json" \
   -H "Authorization: Bearer <token>"
+```
+
+---
+
+### POST `/contents/{content}/video`
+
+Sube el archivo de video de un contenido.
+**Requiere token.** Solo el dueño del curso, y solo si está en `draft` o
+`rejected`, igual que para editarlo.
+
+**El contenido tiene que ser de tipo `video`.** Si es de texto o de enlace,
+responde `403`.
+
+**Esta petición no recibe JSON.** El cuerpo tiene que ser
+`multipart/form-data`, porque lleva un archivo.
+
+> **No establezcas el encabezado `Content-Type` a mano.** Multipart necesita un
+> separador que el cliente genera solo. En `fetch` con `FormData` y en curl con
+> `-F` se pone automáticamente.
+
+**Cuerpo de la petición**
+
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `video` | archivo | Requerido. `mp4` o `webm`. Máximo 20 MB. |
+
+**Un contenido de video tiene un enlace o un archivo, nunca los dos.** Al subir
+el archivo se pone `url` en `null`. Si después quieres volver a un enlace
+externo, basta con editar el contenido con
+[`PATCH /contents/{content}`](#patch-contentscontent) y mandar la `url`.
+
+**Respuesta 200 OK**
+
+```json
+{
+  "content": {
+    "id": 34,
+    "title": "Leccion en video",
+    "type": "video",
+    "position": 1,
+    "body": null,
+    "url": null,
+    "file_url": "http://localhost:8000/api/v1/contents/34/video"
+  }
+}
+```
+
+`file_url` **no apunta a `/storage`**, apunta al endpoint de abajo. El archivo
+vive en el disco privado del servidor, así que la única forma de obtenerlo es
+por una ruta que compruebe el permiso.
+
+**Respuesta 422 Unprocessable Content**
+
+```json
+{
+  "message": "El video tiene que ser mp4 o webm.",
+  "errors": {
+    "video": ["El video tiene que ser mp4 o webm."]
+  }
+}
+```
+
+**Casos de error**
+
+| Situación | Código |
+|---|---|
+| Sin token o token revocado | 401 |
+| No eres el dueño del curso | 403 |
+| El curso está en `pending` o `published` | 403 |
+| El contenido no es de tipo `video` | 403 |
+| No se envió el campo `video` | 422 |
+| El archivo no es `mp4` ni `webm` | 422 |
+| El archivo pasa de 20 MB | 422 |
+| El contenido no existe | 404 |
+
+El límite de 20 MB está puesto en tres lugares que tienen que coincidir: la
+regla de validación, `upload_max_filesize` de PHP y `client_max_body_size` de
+nginx. Si lo subes, muévelo en los tres.
+
+**Ejemplo con curl**
+
+```bash
+curl -X POST http://localhost:8000/api/v1/contents/34/video \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer <token>" \
+  -F "video=@/ruta/a/leccion.mp4"
+```
+
+---
+
+### GET `/contents/{content}/video`
+
+Entrega el archivo de video. **Requiere token.**
+
+Solo lo obtiene quien tiene acceso al material del curso: **el dueño o alguien
+inscrito**. Es la misma regla que decide si `body` y `url` aparecen en
+[`GET /courses/{course}`](#get-coursescourse); un administrador tampoco pasa.
+
+**No devuelve JSON**, devuelve el archivo con su tipo (`video/mp4` o
+`video/webm`).
+
+**Soporta peticiones por rango.** Con un encabezado `Range` responde `206
+Partial Content` y el fragmento pedido, así el reproductor del navegador puede
+adelantar sin descargar todo:
+
+```
+HTTP/1.1 206 Partial Content
+Accept-Ranges: bytes
+Content-Range: bytes 0-999/8592
+Content-Length: 1000
+```
+
+> **Para reproducirlo en un navegador no sirve poner la dirección en
+> `<video src>`:** el navegador la pediría sin el encabezado `Authorization` y
+> recibiría un 401. Hay que descargarlo con `fetch` llevando el token y armar
+> una URL temporal con `URL.createObjectURL`. El costo es que se descarga
+> completo antes de reproducir, y se pierde el adelantado.
+
+**Casos de error**
+
+| Situación | Código |
+|---|---|
+| Sin token o token revocado | 401 |
+| No eres el dueño ni estás inscrito | 403 |
+| El contenido no tiene video subido | 404 |
+| El contenido no existe | 404 |
+
+**Ejemplo con curl**
+
+```bash
+curl http://localhost:8000/api/v1/contents/34/video \
+  -H "Authorization: Bearer <token>" \
+  -o leccion.mp4
 ```
 
 ---
