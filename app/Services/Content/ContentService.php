@@ -3,6 +3,8 @@
 namespace App\Services\Content;
 
 use App\Models\Content;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use App\Models\Module;
 
@@ -28,7 +30,38 @@ class ContentService
 
     public function destroy(Content $content): void
     {
+        $archivo = $content->file_path;
+
         $content->delete();
+
+        if ($archivo) {
+            Storage::disk('local')->delete($archivo);
+        }
+    }
+
+    /**
+     * Guarda el video de un contenido en el disco privado.
+     *
+     * Privado a proposito: si viviera en el disco publico, nginx lo serviria
+     * directo y cualquiera con la direccion se lo bajaria sin estar inscrito.
+     * Se entrega por GET /contents/{content}/video, que si revisa el permiso.
+     *
+     * Un contenido de video tiene o un enlace externo o un archivo, nunca los
+     * dos: al subir el archivo se limpia la url.
+     */
+    public function uploadVideo(Content $content, UploadedFile $video): Content
+    {
+        $anterior = $content->file_path;
+
+        $content->file_path = $video->store('videos', 'local');
+        $content->url = null;
+        $content->save();
+
+        if ($anterior) {
+            Storage::disk('local')->delete($anterior);
+        }
+
+        return $content;
     }
 
     /**

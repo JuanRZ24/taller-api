@@ -79,6 +79,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/modules/{module}/contents', [ContentController::class, 'store']);
     Route::patch('/modules/{module}/contents/order', [ContentController::class, 'reorder']);
     Route::patch('/contents/{content}', [ContentController::class, 'update']);
+    Route::post('/contents/{content}/video', [ContentController::class, 'uploadVideo']);
+    Route::get('/contents/{content}/video', [ContentController::class, 'video']);
     Route::delete('/contents/{content}', [ContentController::class, 'destroy']);
 
 
