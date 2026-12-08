@@ -4,7 +4,6 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 class ContentResource extends JsonResource
 {
@@ -20,8 +19,10 @@ class ContentResource extends JsonResource
             'position' => $this->position,
             'body' => $this->body,
             'url' => $this->url,
+            // El archivo no se sirve desde /storage sino por un endpoint que
+            // revisa el permiso, porque vive en el disco privado.
             'file_url' => $this->file_path
-                ? Storage::disk('public')->url($this->file_path)
+                ? url('api/v1/contents/'.$this->id.'/video')
                 : null,
         ];
     }
