@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Api\V1\Content;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Content\StoreContentRequest;
 use App\Http\Requests\Content\UpdateContentRequest;
+use App\Http\Requests\Content\UploadContentVideoRequest;
 use App\Http\Resources\ContentResource;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use App\Models\Content;
 use App\Http\Requests\Content\ReorderContentsRequest;
 use App\Models\Module;
@@ -72,5 +75,42 @@ class ContentController extends Controller
         return response()->json([
             'contents' => ContentResource::collection($module->contents()->get()),
         ]);
+    }
+
+    /**
+     * Subir el video de un contenido
+     *
+     * Reemplaza el video de un contenido de tipo video. La peticion es
+     * multipart: no establezcas el Content-Type a mano. Al subir el archivo
+     * se limpia la url externa, porque un contenido tiene uno o el otro.
+     */
+    public function uploadVideo(UploadContentVideoRequest $request, Content $content): JsonResponse
+    {
+        $content = $this->contentService->uploadVideo(
+            $content,
+            $request->file('video'),
+        );
+
+        return response()->json([
+            'content' => new ContentResource($content),
+        ]);
+    }
+
+    /**
+     * Ver el video de un contenido
+     *
+     * Entrega el archivo solo a quien tiene acceso al material del curso: su
+     * dueno o alguien inscrito. Soporta peticiones por rango, asi que el
+     * reproductor del navegador puede adelantar sin descargar todo.
+     *
+     * @tokenOpcional
+     */
+    public function video(Content $content): BinaryFileResponse
+    {
+        Gate::authorize('viewContent', $content->module->course);
+
+        abort_if($content->file_path === null, 404, 'Este contenido no tiene video.');
+
+        return response()->file(Storage::disk('local')->path($content->file_path));
     }
 }

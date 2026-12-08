@@ -3,6 +3,7 @@
 namespace App\Services\Course;
 
 use Illuminate\Support\Facades\Storage;
+use App\Models\Content;
 use App\Models\Course;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -57,11 +58,20 @@ class CourseService
     {
         $coverPath = $course->cover_path;
 
+        // La cascada de la base borra modulos y contenidos, pero no los
+        // archivos que tenian en disco: hay que recogerlos antes.
+        $videos = Content::whereIn(
+            'module_id',
+            $course->modules()->select('id'),
+        )->whereNotNull('file_path')->pluck('file_path');
+
         $course->delete();
 
         if ($coverPath) {
             Storage::disk('public')->delete($coverPath);
         }
+
+        Storage::disk('local')->delete($videos->all());
     }
 
     public function submit(Course $course): Course

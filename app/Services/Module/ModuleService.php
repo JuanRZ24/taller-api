@@ -5,6 +5,7 @@ namespace App\Services\Module;
 use App\Models\Course;
 use App\Models\Module;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class ModuleService
 {
@@ -27,7 +28,13 @@ class ModuleService
 
     public function destroy(Module $module): void
     {
+        $archivos = $module->contents()->whereNotNull('file_path')->pluck('file_path');
+
         $module->delete();
+
+        // La cascada de la base borra las filas de contents, pero no los
+        // archivos: hay que recogerlos antes y borrarlos a mano.
+        Storage::disk('local')->delete($archivos->all());
     }
 
     /**
